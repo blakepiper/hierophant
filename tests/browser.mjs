@@ -1,0 +1,206 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, writeFile, copyFile, chmod, mkdir, rm, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+const home = await mkdtemp(join(tmpdir(), 'hierophant-browser-'));
+const port = String(40000 + (process.pid % 10000));
+const url = 'http://127.0.0.1:' + port;
+await mkdir(join(home, 'workspace'));
+await mkdir(join(home, 'project'));
+await writeFile(join(home, 'project/demo.js'), 'console.log("Read-only demo")');
+const scenario = (v) => writeFile(join(home, 'workspace/scenario'), v);
+await scenario('stream');
+await copyFile('tests/codex-fake.mjs', join(home, 'codex'));
+await chmod(join(home, 'codex'), 0o700);
+const server = spawn(
+  process.execPath,
+  ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', port],
+  {
+    env: { ...process.env, PATH: home + ':' + process.env.PATH, HIEROPHANT_HOME: home },
+    stdio: 'inherit',
+  },
+);
+let browser;
+try {
+  for (let i = 0; i < 80; i++) {
+    if (
+      await fetch(url).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(
+    (await fetch(url + '/api/library', { headers: { Origin: 'https://invalid.example' } })).status,
+    403,
+  );
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+    args: ['--no-sandbox'],
+  });
+  const p = await browser.newPage({ viewport: { width: 1360, height: 860 } });
+  p.setDefaultTimeout(5500);
+  const errors = [];
+  const marker = crypto.randomUUID();
+  p.on('console', (msg) => {
+    if (msg.type() === 'error' && /hydrat/i.test(msg.text())) errors.push(msg.text());
+  });
+  p.on('pageerror', (e) => {
+    console.log(e.message);
+    errors.push(e.message);
+  });
+  // Simulate the root and SVG changes Dark Reader makes before React starts.
+  await p.addInitScript(() => {
+    new MutationObserver(() => {
+      if (!document.documentElement) return;
+      document.documentElement.dataset.darkreaderMode = 'dynamic';
+      document.documentElement.dataset.darkreaderScheme = 'dark';
+      for (const icon of document.querySelectorAll('svg:not([data-darkreader-inline-stroke])')) {
+        icon.setAttribute('data-darkreader-inline-stroke', '');
+        icon.style.setProperty('--darkreader-inline-stroke', 'currentColor');
+      }
+    }).observe(document, { subtree: true, childList: true });
+  });
+  await p.goto(url);
+  assert.equal(await p.locator('html').getAttribute('data-darkreader-mode'), 'dynamic');
+  const button = (name) => p.getByRole('button', { name, exact: true }).first();
+  const click = (name) => button(name).click();
+  await p.waitForTimeout(400);
+  if (process.env.SNAPSHOT) await p.screenshot({ path: '/tmp/h-landing.png' });
+  await click('Model and reasoning');
+  await p.getByRole('combobox', { name: 'Model', exact: true }).selectOption('other');
+  const effort = p.getByRole('combobox', { name: 'Reasoning level' });
+  assert.equal(await effort.inputValue(), 'medium');
+  await effort.selectOption('high');
+  await click('Apply');
+  await p.getByLabel('Message Hierophant').fill('Synthetic prompt');
+  await click('Send');
+  await p.getByText('Early text.', { exact: true }).waitFor();
+  const selected = async () =>
+    JSON.parse(await readFile(join(home, 'workspace/selection'), 'utf8'));
+  assert.deepEqual(await selected(), ['other', 'high']);
+  await writeFile(join(home, 'workspace/selection'), '[]');
+  console.log('Simulated Codex turn received');
+  await p.reload();
+  await click('Synthetic prompt');
+  await p.getByText('Early text.', { exact: true }).waitFor();
+  await scenario('stop');
+  await click('Model and reasoning');
+  await p.getByRole('combobox', { name: 'Model', exact: true }).selectOption('other');
+  assert.equal(await effort.inputValue(), 'medium');
+  await effort.selectOption('high');
+  await click('Apply');
+  await p.getByLabel('Message Hierophant').fill('Synthetic prompt');
+  await click('Send');
+  await p.getByText('Early', { exact: true }).waitFor();
+  assert.deepEqual(await selected(), ['other', 'high']);
+  await click('Stop');
+  await p.getByText('Reply interrupted').waitFor();
+  assert.match(await readFile(join(home, 'workspace/calls'), 'utf8'), /thread.resume/);
+  await click('New conversation');
+  assert.equal(await p.locator('pre.hierophant-art').count(), 1);
+  assert.equal(await p.locator('.welcome .pill:visible').count(), 0);
+  await click('Memory & data');
+  await click('Read an example');
+  await p.locator('.katex').first().waitFor();
+  await click('Open in scratchpad');
+  await click('Run code');
+  await p.waitForFunction(() => document.querySelector('.lab-output')?.value.includes('Lima'));
+  await click('Share output');
+  assert.match(await p.getByLabel('Message Hierophant').inputValue(), /Lima/);
+  await click('Project tab');
+  await p.locator('.project input').setInputFiles(join(home, 'project'));
+  await p.locator('.project select').selectOption('0');
+  await click('Read locally');
+  await p.getByText('console.log("Read-only demo")').waitFor();
+  await click('Revoke access');
+  assert.equal(await p.locator('.project pre').count(), 0);
+  await p.locator('.toolnav [title="Close workspace"]').click();
+  await p.locator('[title="Save passage to Grimoire"]').first().click();
+  if (!(await p.getByPlaceholder('Give the claim a short title').isVisible()))
+    await click('Save selected passage');
+  await p.getByPlaceholder('Give the claim a short title').fill('Shared data');
+  await click('Save claim');
+  await p.getByText('Shared data').first().waitFor();
+  await click('Knowledge graph');
+  await p.getByText('Shared data').first().waitFor();
+  await click('Memory & data');
+  await p.getByPlaceholder('Interests, preferences, or context to remember…').fill(marker);
+  await click('Save memory');
+  await p.reload();
+  await click('Memory & data');
+  assert.equal(await p.locator('.settings textarea').first().inputValue(), marker);
+  await click('Close');
+  await click('When copies share an address');
+  await p.locator('[title="Exclude from future context and search"]').first().click();
+  await p.getByText('Excluded', { exact: true }).waitFor();
+  await click('Memory & data');
+  const download = p.waitForEvent('download');
+  await click('Export JSON');
+  const exported = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  assert.equal(exported.notes.length, 0);
+  assert.equal(exported.threads.find((t) => t.id === 'sample').messages.length, 3);
+  const full = p.waitForEvent('download');
+  await click('Full backup');
+  const original = await (await full).path();
+  await click('Close');
+  await p.locator('[title="Include in future context"]').first().click();
+  await p.locator('[title="Include in future context"]').waitFor({ state: 'hidden' });
+  await click('Memory & data');
+  p.once('dialog', (d) => d.accept());
+  await p.locator('.settings input[type=file]').first().setInputFiles(original);
+  await p.locator('.settings').waitFor({ state: 'hidden' });
+  await click('Memory & data');
+  const file = {
+    name: '000000012.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        time: new Date().toISOString(),
+        turn: { after: 11, note: 'Synthetic checkpoint' },
+      }),
+    ),
+  };
+  await p.locator('.settings input[type=file]').last().setInputFiles(file);
+  await click('Import 1 summaries');
+  await click('Checkpoint 12 · Summary');
+  await p.getByText('Synthetic checkpoint').waitFor();
+  await click('Memory & data');
+  await p.locator('.settings input[type=file]').last().setInputFiles(file);
+  await p.getByText('Preview ready.', { exact: false }).waitFor();
+  assert.equal(await button('Import 1 summaries').count(), 0);
+  await click('Close');
+  await p.reload();
+  await p.waitForTimeout(300);
+  assert.equal(await button('Checkpoint 12 · Summary').count(), 1);
+  const { execFileSync } = await import('node:child_process');
+  try {
+    execFileSync('grep', ['-rlF', marker, 'app', 'components', 'lib', '.next/static'], {
+      stdio: 'pipe',
+    });
+    throw Error('Marker in source or static output');
+  } catch (e) {
+    assert.equal(e.status, 1);
+  }
+  console.log('Redacted export, full restore, checkpoint retry and private marker checks passed');
+  await p.setViewportSize({ width: 390, height: 800 });
+  await p.reload();
+  await p.waitForTimeout(300);
+  assert.ok(await p.evaluate(() => document.body.scrollWidth <= 390));
+  assert.deepEqual(errors, []);
+  console.log(
+    'Resume, interrupt, Markdown, math, lab, project, claims, memory and mobile checks passed',
+  );
+} finally {
+  await browser?.close();
+  if (server.exitCode === null) {
+    server.kill();
+    await once(server, 'exit');
+  }
+  await rm(home, { recursive: true, force: true });
+}

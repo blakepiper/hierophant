@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-32 -32 64 64">
+ <rect x="-32" y="-32" width="64" height="64" rx="15" fill="#000"/>
+ <g stroke="#fff" fill="none" stroke-width="1.5">
+  <circle r="23"/><circle r="18"/>
+  <path id="needle" d="M0 -26L5 -5L26 0L5 5L0 26L-5 5L-26 0L-5 -5Z"/>
+  <use href="#needle" transform="rotate(45)"/>
+ </g><circle r="4" fill="#fff"/>
+</svg>

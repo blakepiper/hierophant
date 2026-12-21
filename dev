@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+if ! command -v npm >/dev/null 2>&1; then
+  for node_path in "$HOME"/.cache/reference-tools/node-v*/bin; do
+    if [ -x "$node_path/npm" ]; then PATH="$node_path:$PATH"; export PATH; fi
+  done
+fi
+if ! command -v npm >/dev/null 2>&1; then
+  echo 'Install Node.js 26 and npm, then run npm ci.' >&2
+  exit 1
+fi
+if [ ! -d node_modules ]; then npm ci; fi
+exec npm run dev -- "$@"

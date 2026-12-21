@@ -1,0 +1,336 @@
+.hierophant-lab {
+  --lab-paper: var(--paper);
+  --lab-surface: var(--surface);
+  --lab-border: var(--line);
+  --lab-ink: var(--ink);
+  --lab-quiet: var(--quiet);
+  --lab-accent: var(--accent);
+  --lab-tint: var(--wash);
+  display: grid;
+  align-content: start;
+  gap: 15px;
+  min-width: 0;
+  padding: 22px;
+  color: var(--lab-ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.lab-heading {
+  margin-bottom: 2px;
+}
+
+.lab-heading-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 10px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--lab-tint);
+  color: var(--lab-accent);
+}
+
+.lab-heading h2 {
+  margin: 0;
+  font-family: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
+  font-size: clamp(21px, 3vw, 27px);
+  font-weight: 400;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+}
+
+.lab-heading p {
+  margin: 6px 0 0;
+  color: var(--lab-quiet);
+}
+
+.lab-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--lab-border);
+  border-radius: 12px;
+  background: var(--lab-paper);
+  box-shadow: 0 2px 5px #00000008;
+}
+
+.lab-card-header,
+.lab-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 39px;
+  padding: 6px 11px;
+  background: var(--lab-surface);
+}
+
+.lab-card-header {
+  border-bottom: 1px solid var(--lab-border);
+  font-weight: 600;
+}
+
+.lab-card-footer {
+  border-top: 1px solid var(--lab-border);
+}
+
+.lab-card-header > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.lab-card-header > span:first-child svg {
+  color: var(--lab-accent);
+}
+
+.hierophant-lab button,
+.lab-select-label select {
+  font: inherit;
+}
+
+.hierophant-lab button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.hierophant-lab button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.hierophant-lab button:focus-visible,
+.hierophant-lab select:focus-visible {
+  outline: 2px solid var(--lab-accent);
+  outline-offset: 2px;
+}
+
+.hierophant-lab .lab-primary {
+  background: var(--lab-accent);
+  color: #fff;
+}
+
+.hierophant-lab .lab-primary:hover:enabled {
+  background: #333;
+}
+
+.hierophant-lab .lab-secondary {
+  border-color: var(--lab-border);
+  background: var(--lab-paper);
+  color: var(--lab-accent);
+}
+
+.hierophant-lab .lab-secondary:hover:enabled,
+.hierophant-lab .lab-quiet:hover:enabled {
+  background: var(--lab-tint);
+}
+
+.hierophant-lab .lab-quiet {
+  background: transparent;
+  color: var(--lab-quiet);
+}
+
+.lab-editor {
+  display: grid;
+  grid-template-columns: minmax(32px, max-content) minmax(0, 1fr);
+}
+
+.lab-editor > textarea,
+.lab-lines,
+.lab-output,
+.lab-diagram code {
+  font-family: 'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.lab-lines {
+  box-sizing: border-box;
+  max-height: 202px;
+  overflow: hidden;
+  padding: 10px 8px;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--quiet);
+  text-align: right;
+  user-select: none;
+}
+
+.hierophant-lab .lab-editor > textarea,
+.hierophant-lab .lab-output {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 10px 11px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--lab-ink);
+  resize: none;
+}
+
+.hierophant-lab .lab-editor > textarea {
+  height: 202px;
+  overflow: auto;
+  tab-size: 2;
+  white-space: pre;
+}
+
+.hierophant-lab textarea:focus-visible {
+  outline: 2px solid var(--lab-accent);
+  outline-offset: -2px;
+}
+
+.hierophant-lab .lab-output {
+  display: block;
+  height: 99px;
+}
+
+.lab-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--lab-quiet);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.lab-status::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.lab-status[data-tone='complete'] {
+  color: var(--accent);
+}
+
+.lab-status[data-tone='error'],
+.lab-status[data-tone='timeout'] {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.lab-muted,
+.lab-share p {
+  color: var(--lab-quiet);
+  font-size: 12px;
+}
+
+.lab-share p {
+  margin: 0 0 8px;
+}
+
+.lab-share-buttons {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.lab-feedback {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--lab-accent);
+  font-size: 12px;
+}
+
+.lab-share .lab-feedback {
+  margin-top: 6px;
+}
+
+.lab-visual-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.lab-visual-body p {
+  margin: 0;
+  color: var(--lab-quiet);
+}
+
+.lab-select-label {
+  display: grid;
+  gap: 4px;
+  color: var(--lab-quiet);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lab-select-label select {
+  min-height: 36px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--lab-border);
+  border-radius: 7px;
+  background: var(--lab-paper);
+  color: var(--lab-ink);
+}
+
+.lab-diagram {
+  display: grid;
+  gap: 10px;
+  padding: 11px;
+  border: 1px solid var(--lab-border);
+  border-radius: 8px;
+  background: var(--lab-surface);
+}
+
+.lab-diagram-row {
+  display: grid;
+  grid-template-columns: 63px 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+}
+
+.lab-diagram-row svg,
+.lab-flow-arrow {
+  color: var(--lab-accent);
+}
+
+.lab-diagram-sources,
+.lab-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.lab-diagram code {
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--lab-tint);
+  color: var(--lab-accent);
+  overflow-wrap: anywhere;
+}
+
+.lab-array {
+  justify-self: start;
+}
+
+.lab-diagram-label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 460px) {
+  .hierophant-lab {
+    padding: 14px;
+  }
+}
