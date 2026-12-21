@@ -84,6 +84,29 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     case 'turn/start': {
       if (params.model) writeFileSync('selection', JSON.stringify([params.model, params.effort]));
       assert.equal(params.threadId, threadId);
+      if (scenario === 'quiz' || scenario === 'recall') {
+        assert.equal(
+          params.input[0].text,
+          scenario === 'quiz' ? 'Quiz me on what we just discussed.' : 'Quiz me with free recall',
+        );
+        reply({ turn: { id: turnId } });
+        const text =
+          '```quiz\n' +
+          JSON.stringify({
+            question: 'Two plus two?',
+            options: scenario === 'quiz' ? ['Three', 'Four'] : undefined,
+            answer: 'Four',
+            explanation: 'Count two pairs.',
+          }) +
+          '\n```';
+        event('item/completed', {
+          threadId,
+          turnId,
+          item: { type: 'agentMessage', id: itemId, text },
+        });
+        complete('completed');
+        break;
+      }
       assert.equal(params.input[0].text, 'Synthetic prompt');
       assert.deepEqual(params.sandboxPolicy, { type: 'readOnly', networkAccess: false });
       if (scenario === 'exit') process.exit(1);

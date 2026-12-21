@@ -19,6 +19,12 @@ Use **Model & reasoning** in the composer to choose a model from the installed C
 
 For live conversation sign in to the installed CLI with ChatGPT. Sending a message uses your account allowance. Hierophant checks the OpenAI provider, sandbox and usage before starting a turn. Accounts reporting paid credits or unavailable allowance data, API-key sessions and enabled MCP servers may block sending. Review [Codex checks](docs/H02.md) if a turn fails. Local reading remains available.
 
+## Popup quizzes
+
+Choose **Quiz me** under the latest reply to draft a request, or ask for a quiz in chat. Specify “free recall” to answer in your own words. Send the request to generate one question. Multiple choice checks your pick against the model’s key. Free recall reveals a reference answer for self-review.
+
+Press Escape to return to chat. Reopen the question from its card, even offline. The transcript includes the question, answer key and explanation, so copying or exporting the message can reveal the solution. Your attempt stays in page memory while the conversation is open. **Add to draft** lets you review your response before sending it for feedback.
+
 ## What stays where
 
 | Record | Location |

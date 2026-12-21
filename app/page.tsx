@@ -1,5 +1,6 @@
 'use client';
 import { useState, useRef, useEffect, useCallback } from 'react';
+import QuizReply from '../components/Quiz';
 import Markdown from 'react-markdown';
 import gfm from 'remark-gfm';
 import math from 'remark-math';
@@ -167,6 +168,7 @@ export default function Home() {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (document.querySelector('dialog[open]')) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
         setSidebar(true);
@@ -461,40 +463,42 @@ export default function Home() {
                     )}
                     <div className="prose">
                       {m.role === 'assistant' || m.role === 'archive' ? (
-                        <Markdown
-                          remarkPlugins={[gfm, math]}
-                          rehypePlugins={[katex, highlight]}
-                          components={{
-                            img: ({ alt }) => <em>{alt || 'Image omitted'}</em>,
-                            a: ({ href, children }) => (
-                              <a
-                                href={href && /^https?:/.test(href) ? href : undefined}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                {children}
-                              </a>
-                            ),
-                            pre: ({ children }) => (
-                              <div className="snippet">
-                                <pre>{children}</pre>
-                                <button
-                                  onClick={(e) =>
-                                    runCode(
-                                      extract(
-                                        e.currentTarget.previousElementSibling as HTMLPreElement,
-                                      ),
-                                    )
-                                  }
+                        <QuizReply message={m} share={share}>
+                          <Markdown
+                            remarkPlugins={[gfm, math]}
+                            rehypePlugins={[katex, highlight]}
+                            components={{
+                              img: ({ alt }) => <em>{alt || 'Image omitted'}</em>,
+                              a: ({ href, children }) => (
+                                <a
+                                  href={href && /^https?:/.test(href) ? href : undefined}
+                                  target="_blank"
+                                  rel="noreferrer"
                                 >
-                                  Open in scratchpad <ChevronRight />
-                                </button>
-                              </div>
-                            ),
-                          }}
-                        >
-                          {m.text}
-                        </Markdown>
+                                  {children}
+                                </a>
+                              ),
+                              pre: ({ children }) => (
+                                <div className="snippet">
+                                  <pre>{children}</pre>
+                                  <button
+                                    onClick={(e) =>
+                                      runCode(
+                                        extract(
+                                          e.currentTarget.previousElementSibling as HTMLPreElement,
+                                        ),
+                                      )
+                                    }
+                                  >
+                                    Open in scratchpad <ChevronRight />
+                                  </button>
+                                </div>
+                              ),
+                            }}
+                          >
+                            {m.text}
+                          </Markdown>
+                        </QuizReply>
                       ) : (
                         m.text
                       )}
@@ -506,6 +510,15 @@ export default function Home() {
                     )}
                     {m.status !== 'pending' && (
                       <div className="message-actions">
+                        {m === current.messages.at(-1) &&
+                          m.role === 'assistant' &&
+                          !m.excluded &&
+                          !m.status &&
+                          !current.example && (
+                            <button onClick={() => share('Quiz me on what we just discussed.')}>
+                              Quiz me
+                            </button>
+                          )}
                         <button
                           title="Copy message"
                           onClick={async () => {
