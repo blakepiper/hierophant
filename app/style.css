@@ -261,22 +261,10 @@ a {
   max-width: 710px;
   text-align: center;
 }
-.hierophant-art {
-  display: block;
-  margin: auto;
-  width: max-content;
-  text-align: left;
-  white-space: pre;
-  font:
-    400 clamp(5px, 0.96vh, 9px)/1 'DejaVu Sans Mono',
-    monospace;
-  color: var(--accent);
-  user-select: none;
-}
 .welcome h1 {
   font: 450 clamp(30px, 3.6vw, 48px)/1.17 var(--serif);
   letter-spacing: -1.7px;
-  margin: 18px 0 35px;
+  margin: 0 0 32px;
   color: var(--ink);
 }
 .composer-wrap {
@@ -605,9 +593,6 @@ a {
   .center > .composer-wrap {
     padding: 8px 12px 16px;
   }
-  .hierophant-art {
-    font-size: min(1.7vw, 0.95vh);
-  }
   .welcome h1 {
     margin: 12px 0 26px;
   }
@@ -781,4 +766,71 @@ a {
   color: var(--paper);
   padding: 9px 18px;
   border-radius: 24px;
+}
+.preferences,
+.inspector details,
+.source-item {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.preferences,
+.context-row {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.settings summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.settings summary small {
+  display: block;
+  color: var(--quiet);
+  font-weight: 400;
+}
+.settings select,
+.preferences input[type='text'],
+.settings input[type='password'] {
+  display: block;
+  width: 100%;
+  margin: 6px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  padding: 9px;
+}
+.source-item .pill {
+  margin-left: 12px;
+}
+.settings pre {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 32vh;
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--surface);
+  padding: 12px;
+  border-radius: 10px;
+}
+.inspector {
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+}
+.inspector::backdrop {
+  background: #0005;
+}
+.context-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.context-row details {
+  margin: 0;
+  min-width: 0;
+}
+.settings button:disabled {
+  opacity: 0.48;
+}
+.compose-actions {
+  flex-wrap: wrap;
 }

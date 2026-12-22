@@ -1,7 +1,8 @@
+import { pages } from './private-files.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { homedir } from 'node:os';
 import { join, relative, resolve, isAbsolute } from 'node:path';
-import { mkdirSync, realpathSync, chmodSync } from 'node:fs';
+import { mkdirSync, realpathSync, chmodSync, statSync } from 'node:fs';
 import { type Library, blank, library } from './model.ts';
 export type State = { data: Library; remote: Record<string, string> };
 export function openStore(path = process.env.HIEROPHANT_HOME || join(homedir(), '.hierophant')) {
@@ -14,6 +15,9 @@ export function openStore(path = process.env.HIEROPHANT_HOME || join(homedir(), 
   check(dir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   check(realpathSync(dir));
+  if (process.platform !== 'win32' && (statSync(dir).mode & 0o077) !== 0)
+    throw Error('Use an owner-only directory for the private library.');
+  const documents = pages(realpathSync(dir));
   const workspace = join(dir, 'workspace');
   mkdirSync(workspace, { recursive: true, mode: 0o700 });
   const file = join(dir, 'library.sqlite');
@@ -26,22 +30,30 @@ export function openStore(path = process.env.HIEROPHANT_HOME || join(homedir(), 
   const save = db.prepare('INSERT OR REPLACE INTO library (id,data) VALUES(1,?)');
   function read(): State {
     const row = query.get();
-    if (!row) return { data: blank(), remote: {} };
-    const state = JSON.parse(String(row.data));
-    return { data: library.parse(state.data), remote: state.remote };
+    const state: State = row ? JSON.parse(String(row.data)) : { data: blank(), remote: {} };
+    state.data = library.parse(state.data);
+    if (documents.load(state.data)) state.remote = {};
+    return state;
   }
   function edit(fn: (s: State) => void) {
     db.exec('BEGIN IMMEDIATE');
+    let undo: (() => void) | undefined;
     try {
       const state = read();
+      const before = {
+        ...state.data,
+        environment: { ...state.data.environment, pages: { ...state.data.environment.pages } },
+      };
       fn(state);
+      undo = documents.save(before, state.data);
       save.run(JSON.stringify(state));
       db.exec('COMMIT');
       return state;
     } catch (e) {
       db.exec('ROLLBACK');
+      undo?.();
       throw e;
     }
   }
-  return { read, edit, workspace, close: () => db.close() };
+  return { dir, read, edit, workspace, close: () => db.close() };
 }

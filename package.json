@@ -11,7 +11,8 @@
     "test": "tsx --test tests/*.test.ts",
     "test:browser": "node tests/browser.mjs",
     "import:legacy": "tsx scripts/import.ts",
-    "format": "prettier --write app components lib scripts tests next.config.ts"
+    "format": "prettier --write app components lib scripts tests next.config.ts",
+    "source": "tsx scripts/source.ts"
   },
   "dependencies": {
     "@fontsource-variable/source-sans-3": "^5.3.2",

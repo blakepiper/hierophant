@@ -1,3 +1,4 @@
+import { instructions } from './prompts.ts';
 import { spawn } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
@@ -5,6 +6,8 @@ import { createInterface } from 'node:readline';
 import type { Generation, ModelChoice } from './model.ts';
 type Options = {
   generation?: Generation;
+  research?: boolean;
+  quizzes?: Parameters<typeof instructions>[0];
   prompt: string;
   threadId?: string;
   onThread: (id: string) => void;
@@ -22,19 +25,11 @@ function fields(value: unknown): Fields {
 }
 
 const chatgptBase = 'https://chatgpt.com/backend-api/';
-const instructions = [
-  'You are Hierophant. Reply without a speaker label.',
-  'Follow the user’s question and curiosity. Offer lessons, practice, or assessment when asked.',
-  'Only when asked for an interactive quiz or to quiz the user, ask one question at a time. Respond solely with a fenced quiz block (opening line ```quiz, closing line ```) containing valid JSON with plain text fields question, options, answer and explanation. Use 2–6 distinct plausible options as strings and copy the correct string exactly into answer. Explain why in explanation. For free recall omit options and give a reference answer. Never reveal the solution in the question. Follow explicit requests for other formats.',
-  'Keep this a conversation. Do not use tools or access local files.',
-].join(' ');
-
 const config = [
   'model_provider="openai"',
   `chatgpt_base_url="${chatgptBase}"`,
   'approval_policy="never"',
   'sandbox_mode="read-only"',
-  'web_search="disabled"',
   'analytics.enabled=false',
   'allow_login_shell=false',
 ];
@@ -69,12 +64,15 @@ async function connect(opts: Options | CatalogRequest): Promise<void | ModelChoi
   if (opts.signal.aborted) throw stopped();
   const cwd = await realpath(opts.workspace);
   if (opts.signal.aborted) throw stopped();
+  const search = 'research' in opts && opts.research ? 'live' : 'disabled';
   const child = spawn(
     'codex',
     [
       'app-server',
       '--listen',
       'stdio://',
+      '-c',
+      'web_search="' + search + '"',
       ...config.flatMap((value) => ['-c', value]),
       ...disabledFeatures.flatMap((feature) => ['--disable', feature]),
     ],
@@ -168,6 +166,7 @@ async function connect(opts: Options | CatalogRequest): Promise<void | ModelChoi
     send({ method: 'initialized', params: {} });
     const effective = fields((await request('config/read', { cwd })).config);
     if (
+      effective.web_search !== search ||
       effective.model_provider !== 'openai' ||
       effective.chatgpt_base_url !== chatgptBase ||
       effective.approval_policy !== 'never' ||
@@ -242,7 +241,7 @@ async function connect(opts: Options | CatalogRequest): Promise<void | ModelChoi
       sandbox: 'read-only',
       modelProvider: 'openai',
       serviceTier: 'default',
-      developerInstructions: instructions,
+      developerInstructions: instructions(opts.quizzes, opts.research),
     };
     const opened = opts.threadId
       ? await request('thread/resume', { ...settings, threadId: opts.threadId, excludeTurns: true })
@@ -271,6 +270,7 @@ async function connect(opts: Options | CatalogRequest): Promise<void | ModelChoi
       failTurn = reject;
       if (failure) return reject(failure);
       const early: Fields[] = [];
+      let searched = false;
       const items = new Map<string, { text: string; completed: boolean }>();
 
       function append(id: string, delta: string, completed: boolean) {
@@ -282,6 +282,7 @@ async function connect(opts: Options | CatalogRequest): Promise<void | ModelChoi
 
       function completeItem(value: unknown) {
         const item = fields(value);
+        if (item.type === 'webSearch') searched = true;
         if (
           item.type !== 'agentMessage' ||
           typeof item.id !== 'string' ||
@@ -315,6 +316,10 @@ async function connect(opts: Options | CatalogRequest): Promise<void | ModelChoi
             reject(new Error('Codex reported that the turn failed.'));
           else {
             if (Array.isArray(turn.items)) turn.items.forEach(completeItem);
+            if (opts.research && !searched)
+              onDelta(
+                '\n\n*No completed web search was reported. Treat this answer as unverified.*',
+              );
             resolve();
           }
           return;

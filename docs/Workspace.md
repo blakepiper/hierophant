@@ -14,9 +14,7 @@ A scratchpad is saved with an existing conversation shortly after edits. On the 
 
 [The server route](../app/api/library/route.ts) accepts same-origin mutations from the loopback UI. [The store](../lib/store.ts) writes a versioned JSON snapshot and internal Codex thread associations inside a SQLite transaction. A fresh server treats unfinished replies as interrupted. The UI searches the local reading copy in memory. This design favors a personal library. Large histories will eventually need incremental queries and updates.
 
-The user controls the editable profile, journal and saved claims. New remote threads receive the profile, up to three recent journal entries within a 4,000-character budget and up to 16,000 characters of eligible thread history. Existing remote threads use Codex continuation. Exclusion severs that association for the conversation. Partial or failed replies remain readable. Previously transmitted context cannot be recalled by exclusion.
-
-**Full backup** includes excluded passages. **Export JSON** omits them and directly attached claims. Both carry personal records. Browser simulation state, drafts, Codex associations and account credentials are outside the JSON format. Restore replaces the active library after confirmation. Stop active turns and back up first. The file picker accepts inputs totaling up to 22 MB. For larger libraries, stop the app and copy the entire private directory to a separate private location.
+The user controls the editable profile, journal, source snapshots and saved claims. See [Private learning environment](Personalization.md) for the current retrieval rules, thread continuation, backup formats and restore behavior. Previously transmitted context cannot be recalled by exclusion.
 
 ## H08 · Folder reader
 

@@ -1,6 +1,8 @@
 'use client';
+import { seal, unpack, serialize } from '../lib/backup';
+import Personalization from './Personalization';
 import { useState } from 'react';
-import { legacy, library, type Library, type Action, type Conversation } from '../lib/model';
+import { legacy, type Library, type Action, type Conversation } from '../lib/model';
 import { X, Trash2 } from 'lucide-react';
 export default function Settings({
   data,
@@ -11,6 +13,9 @@ export default function Settings({
   save: (a: Action) => Promise<boolean>;
   close: () => void;
 }) {
+  const [password, setPassword] = useState('');
+  const [environment, setEnvironment] = useState(data.environment),
+    [notes, setNotes] = useState(data.notes);
   const [profile, setProfile] = useState(data.profile),
     [journal, setJournal] = useState(data.journal),
     [entry, setEntry] = useState(''),
@@ -19,20 +24,24 @@ export default function Settings({
   async function load(files: File[], restore = false) {
     try {
       if (!files.length) return;
-      if (files.reduce((s, f) => s + f.size, 0) > 22e6) throw Error();
+      if (files.reduce((s, f) => s + f.size, 0) > (restore ? 32e6 : 22e6)) throw Error();
       if (restore) {
-        const backup = library.parse(JSON.parse(await files[0].text()));
+        const { data: backup, artifacts } = await unpack(await files[0].text(), password);
         if (
           confirm(
             'Replace this library with ' +
               backup.threads.length +
               ' conversations and ' +
               backup.notes.length +
-              ' notes? This cannot be undone.',
+              ' notes? This replaces personal pages and local simulations. Source sharing and recall will be disabled.',
           ) &&
           (await save({ op: 'restore', data: backup }))
-        )
+        ) {
+          for (const key of Object.keys(localStorage))
+            if (key.startsWith('hierophant.lab.visual.')) localStorage.removeItem(key);
+          for (const item of artifacts) localStorage.setItem(item.key, JSON.stringify(item.value));
           close();
+        }
       } else {
         const items = await Promise.all(files.map(async (f) => legacy(JSON.parse(await f.text()))));
         setPreview(
@@ -45,30 +54,29 @@ export default function Settings({
         setStatus('Preview ready. Existing checkpoints were skipped.');
       }
     } catch {
-      setStatus('Choose valid JSON records totaling under 22 MB.');
+      setStatus(
+        restore
+          ? 'Check backup format, passphrase and size (32 MB maximum).'
+          : 'Choose valid JSON records totaling under 22 MB.',
+      );
     }
   }
-  function backup(full = false) {
-    const excluded = new Set(
-      data.threads.flatMap((t) => t.messages.filter((m) => m.excluded).map((m) => m.id)),
-    );
-    const copy = full
-      ? data
-      : {
-          ...data,
-          threads: data.threads.map((t) => ({
-            ...t,
-            messages: t.messages.filter((m) => !m.excluded),
-          })),
-          notes: data.notes.filter((n) => !excluded.has(n.source)),
-        };
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(
-      new Blob([JSON.stringify(copy, null, 2)], { type: 'application/json' }),
-    );
-    link.download = 'hierophant-backup.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  async function backup(full = false, encrypt = false) {
+    try {
+      const raw = serialize(data, full);
+      if (new Blob([raw]).size > 22000000) {
+        setStatus('Backup exceeds the 22 MB portable limit. Use a private filesystem backup.');
+        return;
+      }
+      const content = encrypt ? await seal(raw, password) : raw;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+      link.download = encrypt ? 'hierophant-backup-encrypted.json' : 'hierophant-backup.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    } catch {
+      setStatus('Could not create backup. Check local simulation data and browser support.');
+    }
   }
   return (
     <div className="overlay" onClick={close}>
@@ -84,8 +92,9 @@ export default function Settings({
         </button>
         <h2>Memory & data</h2>
         <p>
-          Your library lives in a local SQLite database. Messages, the profile and up to three
-          recent journal entries can be sent to OpenAI. Codex manages its own history separately.
+          Your library and Markdown pages live on this machine. Messages, preferences, up to three
+          journal entries and selected context can go to OpenAI. Use the eye in the composer to
+          inspect a turn. Codex keeps its own history.
         </p>
         <label>
           Shared profile
@@ -96,6 +105,13 @@ export default function Settings({
             placeholder="Interests, preferences, or context to remember…"
           />
         </label>
+        <Personalization
+          value={environment}
+          onChange={setEnvironment}
+          data={data}
+          notes={notes}
+          setNotes={setNotes}
+        />
         <label>
           Journal
           <textarea
@@ -126,7 +142,15 @@ export default function Settings({
             if (
               await save({
                 op: 'memory',
+                before: {
+                  environment: data.environment,
+                  profile: data.profile,
+                  journal: data.journal,
+                  notes: data.notes,
+                },
                 profile,
+                environment,
+                notes,
                 journal: entry.trim()
                   ? [
                       ...journal,
@@ -157,9 +181,10 @@ export default function Settings({
         <hr />
         <h3>Local backup</h3>
         <p>
-          Exports omit excluded messages and their attached claims. Full backups include them.
-          Review manually copied content and keep files private. Restoring starts fresh Codex
-          sessions from the saved reading copies.
+          Exports omit excluded messages, their attached claims and source snapshots. Full backups
+          include them. Restore disables recall and source sharing and drops file links. Review
+          manually copied content and keep files private. Restoring starts fresh Codex sessions from
+          the saved reading copies.
         </p>
         <button className="pill" onClick={() => backup()}>
           Export JSON
@@ -176,6 +201,23 @@ export default function Settings({
             onChange={(e) => load(Array.from(e.target.files || []), true)}
           />
         </label>
+        <hr />
+        <label>
+          Backup passphrase
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        <button className="pill" disabled={password.length < 12} onClick={() => backup(true, true)}>
+          Encrypted full backup
+        </button>
+        <p>
+          Use at least 12 characters. Enter the same passphrase before choosing Restore backup. No
+          recovery is available. The two export buttons above save plaintext.
+        </p>
         <hr />
         <h3>Import earlier checkpoints</h3>
         <p>

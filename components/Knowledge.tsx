@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import './knowledge.css';
+import { evidenceLabels } from '../lib/environment';
 
 export type Note = {
   id: string;
@@ -27,7 +28,7 @@ export type Note = {
   text: string;
   source: string;
   links: string[];
-  evidence?: 'guided' | 'independent' | 'unknown';
+  evidence?: keyof typeof evidenceLabels;
 };
 
 type Passage = { id: string; text: string };
@@ -39,12 +40,6 @@ type Props = {
   onJump: (id: string) => void;
   messages: (Passage & { role: string })[];
   selection?: Passage;
-};
-
-const evidenceLabels = {
-  guided: 'Guided work',
-  independent: 'Independent evidence',
-  unknown: 'Unknown',
 };
 
 const viewContent = {
@@ -359,8 +354,8 @@ export default function Knowledge({ mode, notes, onChange, onJump, messages, sel
             </span>
             <h2>Review your evidence</h2>
             <p>
-              A report groups saved claims into guided work, independent evidence, and unknowns.
-              Each available source opens its original message.
+              A report groups claims by the evidence you recorded. Each available source opens its
+              original message.
             </p>
           </div>
         )

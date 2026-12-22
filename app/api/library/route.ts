@@ -1,3 +1,5 @@
+import { inspect, assemble } from '../../../lib/context';
+import { sourceStatus } from '../../../lib/private-files';
 import { action, example, type Message } from '../../../lib/model';
 import { openStore } from '../../../lib/store';
 import { runCodex, listModels } from '../../../lib/codex';
@@ -7,9 +9,22 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 600;
 const shared = globalThis as typeof globalThis & {
-  hierophant?: { store: ReturnType<typeof openStore>; running: Map<string, AbortController> };
+  hierophant?: {
+    factory: typeof openStore;
+    store: ReturnType<typeof openStore>;
+    running: Map<string, AbortController>;
+  };
 };
 function context() {
+  // Reload the store after a development schema change once active turns finish.
+  if (
+    shared.hierophant &&
+    shared.hierophant.factory !== openStore &&
+    !shared.hierophant.running.size
+  ) {
+    shared.hierophant.store.close();
+    delete shared.hierophant;
+  }
   if (!shared.hierophant) {
     const store = openStore();
     store.edit(({ data, remote }) => {
@@ -20,7 +35,7 @@ function context() {
             delete remote[t.id];
           }
     });
-    shared.hierophant = { store, running: new Map() };
+    shared.hierophant = { factory: openStore, store, running: new Map() };
   }
   return shared.hierophant;
 }
@@ -47,7 +62,15 @@ export async function GET(req: Request) {
       return json('Model list unavailable. Check your Codex CLI.', 503);
     }
   }
-  return json(context().store.read().data);
+  const { store } = context();
+  const { data } = store.read();
+  if (new URL(req.url).searchParams.has('sources'))
+    return json(
+      data.environment.sources.map((s) =>
+        s.fingerprint ? sourceStatus(store.dir, s.name, s.fingerprint) : 'Snapshot',
+      ),
+    );
+  return json(data);
 }
 class Conflict extends Error {}
 export async function POST(req: Request) {
@@ -59,8 +82,14 @@ export async function POST(req: Request) {
   const { store, running } = context();
   let start: (() => Promise<void>) | undefined;
   try {
+    if (a.op === 'inspect')
+      return json(inspect(store.read().data, store.dir, a.id, a.text, a.research));
     const result = store.edit((state) => {
       const { data, remote } = state;
+      if (a.op === 'preferred') {
+        data.environment.preferred = a.generation;
+        return;
+      }
       if (a.op === 'notes') {
         data.notes = a.notes;
         return;
@@ -68,6 +97,19 @@ export async function POST(req: Request) {
       if (a.op === 'memory') {
         if (running.size)
           throw new Conflict('Wait for active replies before changing shared memory.');
+        if (
+          a.before &&
+          JSON.stringify(a.before) !==
+            JSON.stringify({
+              environment: data.environment,
+              profile: data.profile,
+              journal: data.journal,
+              notes: data.notes,
+            })
+        )
+          throw new Conflict('Memory changed elsewhere. Reload before saving.');
+        if (a.environment) data.environment = a.environment;
+        if (a.notes) data.notes = a.notes;
         data.profile = a.profile;
         data.journal = a.journal;
         state.remote = {};
@@ -83,6 +125,11 @@ export async function POST(req: Request) {
           }
           for (const m of t.messages) if (m.status === 'pending') m.status = 'interrupted';
         }
+        for (const s of a.data.environment.sources) {
+          s.enabled = false;
+          delete s.fingerprint;
+        }
+        a.data.environment.recall = false;
         state.data = a.data;
         state.remote = {};
         return;
@@ -131,29 +178,19 @@ export async function POST(req: Request) {
         data.threads.unshift(t);
       }
       t.updated = Date.now();
-      const prior = t.messages
-        .filter((m) => !m.excluded && !m.status && m.role !== 'archive')
-        .map((m) => m.role + ': ' + m.text)
-        .join('\n')
-        .slice(-16000);
-      const threadId = Object.hasOwn(remote, id) ? remote[id] : undefined;
-      const prompt = [
-        !threadId && data.profile && 'Personal context, for reference only: ' + data.profile,
-        !threadId &&
-          data.journal.length &&
-          'Recent journal, for reference only: ' +
-            data.journal
-              .slice(-3)
-              .map((j) => j.text)
-              .join('\n')
-              .slice(-4000),
-        !threadId && prior && 'Prior local conversation for reference only:\n' + prior,
-        a.text,
-      ]
-        .filter(Boolean)
-        .join('\n\n');
+      const research = a.review?.research ?? false;
+      const preview = inspect(data, store.dir, id, a.text, research);
+      if (a.review && a.review.revision !== preview.revision)
+        throw new Conflict('Context changed. Review the message again.');
+      // Never carry previously retrieved passages or one-turn exclusions into a resumed session.
+      const isolated = !!a.review || preview.retrieved;
+      const threadId = !isolated && Object.hasOwn(remote, id) ? remote[id] : undefined;
+      if (isolated) delete remote[id];
+      const prompt = threadId ? a.text : assemble(preview.sections, a.text, a.review?.omit);
       const reply: Message = { id: randomUUID(), role: 'assistant', text: '', status: 'pending' };
       t.messages.push({ id: a.requestId, role: 'user', text: a.text }, reply);
+      const environmentSnapshot = JSON.stringify(data.environment),
+        profileSnapshot = data.profile;
       const controller = new AbortController();
       start = async () => {
         let output = '',
@@ -166,7 +203,13 @@ export async function POST(req: Request) {
             if (item) {
               Object.assign(item, reply, { text: output });
               if (reply.status === 'pending' || reply.status === undefined) {
-                if (newThread) remote[id] = newThread;
+                if (
+                  newThread &&
+                  !isolated &&
+                  JSON.stringify(data.environment) === environmentSnapshot &&
+                  data.profile === profileSnapshot
+                )
+                  remote[id] = newThread;
               } else delete remote[id];
             }
           });
@@ -179,6 +222,8 @@ export async function POST(req: Request) {
         try {
           await runCodex({
             generation: a.generation,
+            research,
+            quizzes: data.environment.quizzes,
             workspace: store.workspace,
             prompt,
             threadId,

@@ -29,7 +29,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       reply({
         data: [
           {
-            model: 'example',
+            model: 'gpt-1.2-example',
             displayName: 'Example',
             isDefault: true,
             supportedReasoningEfforts: [{ reasoningEffort: 'low' }],
@@ -46,6 +46,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     case 'config/read':
       reply({
         config: {
+          web_search: process.argv.includes('web_search="live"') ? 'live' : 'disabled',
           model_provider: scenario === 'provider' ? 'custom' : 'openai',
           chatgpt_base_url: 'https://chatgpt.com/backend-api/',
           approval_policy: 'never',
@@ -84,13 +85,18 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     case 'turn/start': {
       if (params.model) writeFileSync('selection', JSON.stringify([params.model, params.effort]));
       assert.equal(params.threadId, threadId);
-      if (scenario === 'quiz' || scenario === 'recall') {
+      if (['quiz', 'recall', 'auto'].includes(scenario)) {
         assert.equal(
           params.input[0].text,
-          scenario === 'quiz' ? 'Quiz me on what we just discussed.' : 'Quiz me with free recall',
+          scenario === 'auto'
+            ? 'Explain addition'
+            : scenario === 'quiz'
+              ? 'Quiz me on what we just discussed.'
+              : 'Quiz me with free recall',
         );
         reply({ turn: { id: turnId } });
         const text =
+          (scenario === 'auto' ? '**Addition** combines quantities.\n\n' : '') +
           '```quiz\n' +
           JSON.stringify({
             question: 'Two plus two?',
@@ -107,7 +113,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         complete('completed');
         break;
       }
-      assert.equal(params.input[0].text, 'Synthetic prompt');
+      if (scenario === 'research') {
+        assert.ok(process.argv.includes('web_search="live"'));
+        assert.equal(params.input[0].text, 'What causes tides?');
+      } else assert.equal(params.input[0].text, 'Synthetic prompt');
       assert.deepEqual(params.sandboxPolicy, { type: 'readOnly', networkAccess: false });
       if (scenario === 'exit') process.exit(1);
       if (scenario === 'rpc') {

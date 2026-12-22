@@ -13,6 +13,12 @@ Work one milestone at a time. Demonstrate the observable behavior, document limi
 | H06 | Interactive explanations | Open a constrained diagram or simulation beside a message. Save and replay it. Test isolation from the parent page and private APIs. |
 | H07 | Reflection | Generate a readable, source-linked report on request. Separate guided work, independent evidence and unknowns. |
 | H08 | Optional project access | Pick a specific local project and demonstrate scoped read access and revocation. Require separate consent for writes or execution. |
+| [H09](docs/Personalization.md) | Private pages | Migrate existing profiles and verify direct edits and permissions. |
+| H10 | Teaching preferences | Display explanations with optional quizzes and preserve a user-selected model default. |
+| H11 | Knowledge sources | Register a document, approve excerpts and skip changed files. |
+| H12 | Learning evidence | Retrieve relevant claims and history while respecting exclusions. |
+| H13 | Research | Isolate live search from personal context. |
+| H14 | Context and recovery | Reject stale previews and restore encrypted backups without path grants. |
 
 The first usable conversation is the priority. Defer plugin infrastructure, automatic knowledge extraction and additional runtimes until specific use cases justify them.
 

@@ -3,19 +3,28 @@ import { useState, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { Generation, ModelChoice } from '../lib/model';
 
+function label({ model, effort }: Generation) {
+  const match = /^gpt-([0-9.]+)-([a-z]+)$/.exec(model);
+  const title = match ? match[2][0].toUpperCase() + match[2].slice(1) + ' ' + match[1] : model;
+  return effort ? title + ' · ' + effort[0].toUpperCase() + effort.slice(1) : title;
+}
 export default function ModelPicker({
   value,
   onChange,
+  onRemember,
 }: {
   value?: Generation;
+  onRemember: (value: Generation) => Promise<boolean>;
   onChange: (v?: Generation) => void;
 }) {
+  const [remember, setRemember] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [models, setModels] = useState<ModelChoice[]>([]);
   const [error, setError] = useState(false);
   const [draft, setDraft] = useState<Generation>();
   const model = models.find((m) => m.model === draft?.model);
   async function open() {
+    setRemember(false);
     setDraft(value);
     setError(false);
     setModels([]);
@@ -47,9 +56,7 @@ export default function ModelPicker({
         aria-haspopup="dialog"
         onClick={open}
       >
-        <span>
-          {value ? [value.model, value.effort].filter(Boolean).join(' · ') : 'Model & reasoning'}
-        </span>
+        <span>{value ? label(value) : 'Model & reasoning'}</span>
         <ChevronDown size={14} />
       </button>
       <dialog
@@ -104,12 +111,27 @@ export default function ModelPicker({
                   )}
                 </select>
               </label>
-              <p>Applies to your next messages until you change it or reload the page.</p>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                />{' '}
+                Save as library default
+              </label>
+              <p>Otherwise this selection lasts until you reload the page.</p>
             </>
           )}
           <div>
             <button className="pill">Cancel</button>
-            <button className="solid" disabled={!model} onClick={() => onChange(draft)}>
+            <button
+              className="solid"
+              disabled={!model}
+              onClick={() => {
+                onChange(draft);
+                if (remember && draft) void onRemember(draft);
+              }}
+            >
               Apply
             </button>
           </div>

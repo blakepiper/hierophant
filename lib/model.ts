@@ -1,3 +1,10 @@
+import {
+  generation,
+  environment,
+  emptyEnvironment,
+  review,
+  evidenceLabels,
+} from './environment.ts';
 import { z } from 'zod';
 const key = z.string().min(1).max(160);
 const text = z.string().max(1_000_000);
@@ -23,12 +30,13 @@ export const note = z.object({
   text,
   source: z.string(),
   links: z.array(key),
-  evidence: z.enum(['guided', 'independent', 'unknown']).optional(),
+  evidence: z.enum(Object.keys(evidenceLabels) as (keyof typeof evidenceLabels)[]).optional(),
 });
 export const library = z.object({
   version: z.literal(1),
+  environment: environment.default(emptyEnvironment),
   threads: z.array(conversation),
-  profile: text,
+  profile: text.max(8000),
   journal: z.array(z.object({ id: key, date: z.string(), text })),
   notes: z.array(note),
 });
@@ -37,12 +45,13 @@ export type Conversation = z.infer<typeof conversation>;
 export type Message = z.infer<typeof message>;
 export const blank = (): Library => ({
   version: 1,
+  environment: emptyEnvironment(),
   threads: [],
   profile: '',
   journal: [],
   notes: [],
 });
-export const generation = z.object({ model: key, effort: key.optional() });
+export { generation };
 export type Generation = z.infer<typeof generation>;
 export type ModelChoice = {
   model: string;
@@ -55,15 +64,32 @@ export const action = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('send'),
     generation: generation.optional(),
+    review: review.optional(),
     id: key,
     requestId: key,
     text: text.trim().min(1).max(60000),
   }),
+  z.object({
+    op: z.literal('inspect'),
+    id: key,
+    text: text.trim().max(60000),
+    research: z.boolean(),
+  }),
+  z.object({ op: z.literal('preferred'), generation: generation.optional() }),
   z.object({ op: z.literal('stop'), id: key }),
   z.object({ op: z.literal('delete'), id: key }),
   z.object({ op: z.literal('exclude'), id: key, mid: key }),
   z.object({ op: z.literal('notes'), notes: library.shape.notes }),
-  z.object({ op: z.literal('memory'), profile: text.max(8000), journal: library.shape.journal }),
+  z.object({
+    op: z.literal('memory'),
+    before: library
+      .pick({ environment: true, profile: true, journal: true, notes: true })
+      .optional(),
+    environment: environment.optional(),
+    notes: library.shape.notes.optional(),
+    profile: text.max(8000),
+    journal: library.shape.journal,
+  }),
   z.object({ op: z.literal('code'), id: key, code: text }),
   z.object({ op: z.literal('example') }),
   z.object({ op: z.literal('restore'), data: library }),

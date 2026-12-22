@@ -4,7 +4,7 @@
 
 The user talks to and works with Hierophant. A new conversation opens to a readable transcript and composer. No speaker prefix in the response text. A collapsible history pane supports search and returning to an earlier passage. A second optional pane holds the work being discussed. Both can close without losing drafts, scroll position or the current thread.
 
-Start with the user's actual question. Memory can suggest a connection or remind Hierophant of a preference. It should never silently turn the conversation into a scheduled lesson. Practice, reflection and assessment are available on request. Leave room for uncertainty, disagreement and tangents.
+Start with the user's actual question. Memory can suggest a connection or remind Hierophant of a preference. It should never silently turn the conversation into a scheduled lesson. Hierophant may add an occasional, dismissible quiz when it helps understanding. Respect requests to skip quizzes. Practice, reflection and assessment also remain available on request. Leave room for uncertainty, disagreement and tangents.
 
 ## Local application
 

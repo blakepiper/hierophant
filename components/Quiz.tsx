@@ -28,36 +28,48 @@ function parseQuiz(text: string) {
 }
 
 export default function QuizReply({
+  mode,
   message,
   share,
   children,
 }: {
+  mode: string;
   message: Message;
   share: (text: string) => void;
-  children: ReactNode;
+  children: (text: string) => ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pending = message.status === 'pending';
   const wasPending = useRef(false);
-  const quiz =
-    !message.status && !message.excluded && message.role === 'assistant'
-      ? parseQuiz(message.text)
-      : undefined;
+  const { text } = message;
+  const start = message.role === 'assistant' && !message.excluded ? text.search(/^```quiz\s/m) : -1;
+  const quiz = !message.status && start >= 0 ? parseQuiz(text.slice(start)) : undefined;
   const [choice, choose] = useState('');
   const [thoughts, write] = useState('');
   const [checked, check] = useState(false);
   useEffect(() => {
-    if (wasPending.current && dialog.current && !document.querySelector('dialog[open]'))
+    if (
+      mode !== 'off' &&
+      wasPending.current &&
+      dialog.current &&
+      !document.querySelector('dialog[open]')
+    )
       dialog.current.showModal();
     wasPending.current = pending;
   }, [pending]);
-  if (pending && message.text.trimStart().startsWith('```quiz'))
-    return <span>Preparing a question…</span>;
-  if (!quiz) return children;
+  if (pending && start >= 0)
+    return (
+      <>
+        {children(text.slice(0, start))}
+        <span>Preparing a question…</span>
+      </>
+    );
+  if (!quiz) return children(text);
   const { question, options, answer, explanation } = quiz;
   const response = options ? choice : thoughts.trim();
   return (
     <>
+      {children(text.slice(0, start))}
       <button className="quiz-card" onClick={() => dialog.current?.showModal()}>
         <strong>{checked ? 'Review quiz' : 'Open quiz'} →</strong>
         {question}

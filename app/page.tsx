@@ -30,9 +30,11 @@ import {
   ArrowLeft,
   BookMarked,
 } from 'lucide-react';
+import Inspector from '../components/Inspector';
+import type { Review } from '../lib/environment';
 import ModelPicker from '../components/ModelPicker';
 import { type Library, type Action, type Generation, blank } from '../lib/model';
-import { Seal, HierophantArt } from '../components/Art';
+import { Seal } from '../components/Art';
 import Knowledge from '../components/Knowledge';
 import Lab, { DEFAULT_LAB_CODE } from '../components/Lab';
 import Settings from '../components/Settings';
@@ -68,7 +70,8 @@ export default function Home() {
     [codes, setCodes] = useState<Record<string, string>>({}),
     [copied, setCopied] = useState(''),
     [selection, setSelection] = useState<{ id: string; text: string }>();
-  const [generation, setGeneration] = useState<Generation>();
+  const [override, setGeneration] = useState<Generation>();
+  const generation = override ?? data.environment.preferred;
   const area = useRef<HTMLTextAreaElement>(null),
     scroll = useRef<HTMLDivElement>(null),
     search = useRef<HTMLInputElement>(null),
@@ -204,11 +207,13 @@ export default function Home() {
     setTool('scratchpad');
     if (innerWidth < 1150) setSidebar(false);
   }
-  async function send() {
+  async function send(review?: Review) {
     if (!draft.trim() || pending || sending || !ready) return;
     setSending(true);
     stick.current = true;
-    if (await request({ op: 'send', generation, id, requestId: fresh(), text: draft.trim() })) {
+    if (
+      await request({ op: 'send', review, generation, id, requestId: fresh(), text: draft.trim() })
+    ) {
       write('');
       setTimeout(() => area.current?.focus(), 50);
     }
@@ -262,7 +267,18 @@ export default function Home() {
               <Icon />
             </button>
           ))}
-          <ModelPicker value={generation} onChange={setGeneration} />
+          <Inspector
+            key={id}
+            id={id}
+            text={draft}
+            send={send}
+            disabled={!!pending || sending || !ready}
+          />
+          <ModelPicker
+            value={generation}
+            onChange={setGeneration}
+            onRemember={(generation) => request({ op: 'preferred', generation })}
+          />
           {pending ? (
             <button aria-label="Stop" className="send" onClick={() => request({ op: 'stop', id })}>
               <Square size={15} fill="currentColor" />
@@ -272,7 +288,7 @@ export default function Home() {
               aria-label="Send"
               className="send"
               disabled={!draft.trim() || sending || !ready}
-              onClick={send}
+              onClick={() => send()}
             >
               <ArrowUp size={20} />
             </button>
@@ -434,8 +450,7 @@ export default function Home() {
         ) : !current ? (
           <div className="welcome">
             <div>
-              <HierophantArt />
-              <h1>What’s on your mind?</h1>
+              <h1>What&apos;s on your mind?</h1>
               {composer}
             </div>
           </div>
@@ -463,41 +478,44 @@ export default function Home() {
                     )}
                     <div className="prose">
                       {m.role === 'assistant' || m.role === 'archive' ? (
-                        <QuizReply message={m} share={share}>
-                          <Markdown
-                            remarkPlugins={[gfm, math]}
-                            rehypePlugins={[katex, highlight]}
-                            components={{
-                              img: ({ alt }) => <em>{alt || 'Image omitted'}</em>,
-                              a: ({ href, children }) => (
-                                <a
-                                  href={href && /^https?:/.test(href) ? href : undefined}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  {children}
-                                </a>
-                              ),
-                              pre: ({ children }) => (
-                                <div className="snippet">
-                                  <pre>{children}</pre>
-                                  <button
-                                    onClick={(e) =>
-                                      runCode(
-                                        extract(
-                                          e.currentTarget.previousElementSibling as HTMLPreElement,
-                                        ),
-                                      )
-                                    }
+                        <QuizReply mode={data.environment.quizzes} message={m} share={share}>
+                          {(text) => (
+                            <Markdown
+                              remarkPlugins={[gfm, math]}
+                              rehypePlugins={[katex, highlight]}
+                              components={{
+                                img: ({ alt }) => <em>{alt || 'Image omitted'}</em>,
+                                a: ({ href, children }) => (
+                                  <a
+                                    href={href && /^https?:/.test(href) ? href : undefined}
+                                    target="_blank"
+                                    rel="noreferrer"
                                   >
-                                    Open in scratchpad <ChevronRight />
-                                  </button>
-                                </div>
-                              ),
-                            }}
-                          >
-                            {m.text}
-                          </Markdown>
+                                    {children}
+                                  </a>
+                                ),
+                                pre: ({ children }) => (
+                                  <div className="snippet">
+                                    <pre>{children}</pre>
+                                    <button
+                                      onClick={(e) =>
+                                        runCode(
+                                          extract(
+                                            e.currentTarget
+                                              .previousElementSibling as HTMLPreElement,
+                                          ),
+                                        )
+                                      }
+                                    >
+                                      Open in scratchpad <ChevronRight />
+                                    </button>
+                                  </div>
+                                ),
+                              }}
+                            >
+                              {text}
+                            </Markdown>
+                          )}
                         </QuizReply>
                       ) : (
                         m.text
@@ -510,7 +528,8 @@ export default function Home() {
                     )}
                     {m.status !== 'pending' && (
                       <div className="message-actions">
-                        {m === current.messages.at(-1) &&
+                        {data.environment.quizzes !== 'off' &&
+                          m === current.messages.at(-1) &&
                           m.role === 'assistant' &&
                           !m.excluded &&
                           !m.status &&
@@ -626,6 +645,7 @@ export default function Home() {
             const ok = await request(a);
             if (ok && a.op === 'example') go('sample');
             if (ok && a.op === 'restore') {
+              setGeneration(undefined);
               setDrafts({});
               setCodes({});
               setId(fresh());

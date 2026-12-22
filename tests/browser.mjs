@@ -73,6 +73,15 @@ try {
   await p.waitForTimeout(400);
   if (process.env.SNAPSHOT) await p.screenshot({ path: '/tmp/h-landing.png' });
   await click('Model and reasoning');
+  await p.getByLabel('Save as library default').check();
+  await click('Apply');
+  await p.waitForFunction(
+    async () =>
+      (await (await fetch('/api/library')).json()).environment.preferred?.effort === 'low',
+  );
+  await p.reload();
+  await p.getByText('Example 1.2 · Low', { exact: true }).waitFor();
+  await click('Model and reasoning');
   await p.getByRole('combobox', { name: 'Model', exact: true }).selectOption('other');
   const effort = p.getByRole('combobox', { name: 'Reasoning level' });
   assert.equal(await effort.inputValue(), 'medium');
@@ -94,6 +103,7 @@ try {
   await click('Send');
   const quiz = p.getByRole('dialog', { name: 'Quick quiz' });
   await quiz.waitFor();
+  assert.deepEqual(await selected(), ['gpt-1.2-example', 'low']);
   assert.equal(await quiz.getByText('Count two pairs.').count(), 0);
   await quiz.getByLabel('Three').check();
   await p.keyboard.press('Escape');
@@ -116,6 +126,13 @@ try {
   await click('Reveal answer');
   await quiz.getByText('Compare your answer').waitFor();
   await click('Close quiz');
+  await scenario('auto');
+  await composer.fill('Explain addition');
+  await click('Send');
+  await quiz.waitFor();
+  await click('Close quiz');
+  await p.locator('.turn.assistant strong').filter({ hasText: 'Addition' }).waitFor();
+  assert.equal(await p.locator('.turn.assistant pre').count(), 0);
   await p.reload();
   await click('Synthetic prompt');
   await p.locator('.quiz-card').last().waitFor();
@@ -134,7 +151,8 @@ try {
   await p.getByText('Reply interrupted').waitFor();
   assert.match(await readFile(join(home, 'workspace/calls'), 'utf8'), /thread.resume/);
   await click('New conversation');
-  assert.equal(await p.locator('pre.hierophant-art').count(), 1);
+  assert.equal(await p.locator('.welcome h1').innerText(), "What's on your mind?");
+  assert.equal(await p.locator('.welcome pre:visible, .welcome img').count(), 0);
   assert.equal(await p.locator('.welcome .pill:visible').count(), 0);
   await click('Memory & data');
   await click('Read an example');
@@ -162,10 +180,55 @@ try {
   await p.getByText('Shared data').first().waitFor();
   await click('Memory & data');
   await p.getByPlaceholder('Interests, preferences, or context to remember…').fill(marker);
+  await p.getByText('Personalization', { exact: true }).click();
+  await p.getByLabel('Private page').selectOption('profile/ambitions');
+  await p.getByLabel('Ambitions', { exact: true }).fill('Study waves');
+  await p.locator('.preferences summary').filter({ hasText: 'Knowledge sources' }).click();
+  await p.getByLabel('Add document').setInputFiles({
+    name: 'example.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('Ocean tides and currents'),
+  });
+  await p.getByLabel('Share excerpts').check();
   await click('Save memory');
+  await p.locator('.overlay').waitFor({ state: 'hidden' });
+  await click('New conversation');
+  await composer.fill('What causes tides?');
+  const stale = await p.evaluate(async () => {
+    const post = (body) =>
+      fetch('/api/library', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const { revision } = await (
+      await post({ op: 'inspect', id: 'stale', text: 'Before', research: false })
+    ).json();
+    return (
+      await post({
+        op: 'send',
+        id: 'stale',
+        requestId: 'test',
+        text: 'After',
+        review: { revision, research: false, omit: [] },
+      })
+    ).status;
+  });
+  assert.equal(stale, 409);
+  await click('Inspect context and research');
+  await p.getByLabel('Include Shared profile').uncheck();
+  await p.getByLabel('Include Ambitions').waitFor();
+  await p.getByLabel(/Include example.md/).waitFor();
+  await p.getByLabel('Research with live web search').check();
+  await p.getByLabel('Include Ambitions').waitFor({ state: 'hidden' });
+  await scenario('research');
+  await click('Send for research');
+  await p.getByText(/No completed web search was reported/).waitFor();
+  await scenario('stream');
+  console.log('Private pages, document retrieval and isolated research passed');
   await p.reload();
   await click('Memory & data');
-  assert.equal(await p.locator('.settings textarea').first().inputValue(), marker);
+  assert.equal(await p.locator('.settings:visible textarea').first().inputValue(), marker);
   await click('Close');
   await click('When copies share an address');
   await p.locator('[title="Exclude from future context and search"]').first().click();
@@ -175,7 +238,14 @@ try {
   await click('Export JSON');
   const exported = JSON.parse(await readFile(await (await download).path(), 'utf8'));
   assert.equal(exported.notes.length, 0);
+  assert.equal(exported.environment.sources.length, 0);
+  assert.equal(exported.environment.pages['profile/ambitions'], 'Study waves');
   assert.equal(exported.threads.find((t) => t.id === 'sample').messages.length, 3);
+  await p.getByLabel('Backup passphrase').fill('synthetic test password');
+  const protectedDownload = p.waitForEvent('download');
+  await click('Encrypted full backup');
+  const sealed = await (await protectedDownload).path();
+  assert.ok(!(await readFile(sealed, 'utf8')).includes(marker));
   const full = p.waitForEvent('download');
   await click('Full backup');
   const original = await (await full).path();
@@ -184,9 +254,13 @@ try {
   await p.locator('[title="Include in future context"]').waitFor({ state: 'hidden' });
   await click('Memory & data');
   p.once('dialog', (d) => d.accept());
-  await p.locator('.settings input[type=file]').first().setInputFiles(original);
-  await p.locator('.settings').waitFor({ state: 'hidden' });
+  assert.equal(JSON.parse(await readFile(original, 'utf8')).environment.sources.length, 1);
+  await p.getByLabel('Backup passphrase').fill('synthetic test password');
+  await p.getByLabel('Restore backup').setInputFiles(sealed);
+  await p.locator('.overlay .settings').waitFor({ state: 'hidden' });
   await click('Memory & data');
+  await p.locator('.preferences summary').filter({ hasText: 'Knowledge sources' }).click();
+  assert.equal(await p.getByLabel('Share excerpts').isChecked(), false);
   const file = {
     name: '000000012.json',
     mimeType: 'application/json',
